@@ -1,0 +1,1041 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="LoopFill accelerates looped Transformers with training-free, pipelined multi-token speculative decoding. Explore recorded decodes and the dual-drafter tree.">
+<title>LoopFill — Training-free decoding for looped Transformers</title>
+<style>
+:root {
+  --paper:#faf9f5; --card:#fffefa; --ink:#252421; --soft:#625f59; --line:#ddd9d0;
+  --terra:#b64825; --accent:#cf5931; --wash:#fcf0e8; --blue:#336580; --bluewash:#e6f0f5;
+  --forest:#32654e; --mono:'SFMono-Regular',Menlo,Consolas,monospace;
+  --serif:'Iowan Old Style',Georgia,'Times New Roman',serif; --sans:'Helvetica Neue',Arial,sans-serif;
+  color-scheme: light;
+}
+* {box-sizing:border-box}
+html {scroll-behavior:smooth;scroll-padding-top:32px}
+body {margin:0;background:var(--paper);color:var(--ink);font:16px/1.52 var(--sans);-webkit-font-smoothing:antialiased}
+h1,h2,h3,p,pre,figure {margin:0}
+h1,h2,h3 {font-family:var(--serif);font-weight:400;letter-spacing:-.042em;text-wrap:balance}
+h1 {font-size:clamp(52px,5.1vw,78px);line-height:1.01}
+h2 {font-size:clamp(35px,3.3vw,50px);line-height:1.1}
+h3 {font-size:clamp(24px,2.25vw,32px);line-height:1.15}
+a {color:inherit;text-decoration:none}
+button,select,input {font:inherit;color:inherit;cursor:pointer}
+button,select {background:none;border:none;padding:0}
+button,a,select {touch-action:manipulation}
+button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible {outline:3px solid #277789;outline-offset:4px}
+button:disabled {cursor:default;opacity:.45}
+.wrap {width:min(1160px,89%);margin:auto}
+.top {display:flex;align-items:center;justify-content:space-between;height:76px;border-bottom:1px solid var(--line)}
+.brand,.nav,.nav a,.actions,.button,.plain,.group,.sectiontop,.demohead,.controlbar,.laneheading,.inline,.legend,.footer {display:flex;align-items:center}
+.brand {gap:10px;letter-spacing:-1.1px;font:600 28px/1 var(--serif)}
+.brand svg {width:44px;height:31px;color:var(--terra)}
+.nav {gap:34px;color:var(--soft);font-size:15px}
+.nav a:hover,.plain:hover,.under:hover {color:var(--terra)}
+.nav a.paperlink {color:var(--ink);border:1px solid #ccc8bf;padding:8px 15px;border-radius:9px;gap:8px}
+.hero {display:grid;grid-template-columns:57% 43%;align-items:center;padding:68px 0 60px}
+.heroText {position:relative;z-index:1}
+.hero h1 span {display:block;white-space:nowrap}
+.hero h1 strong {color:var(--terra);font-weight:400;font-variant-numeric:lining-nums}
+.hero h1 em {font-weight:400;letter-spacing:-.045em}
+.hero p {max-width:565px;margin:23px 0 25px;color:#56534d;font-size:clamp(17px,1.38vw,20px);line-height:1.52;text-wrap:pretty}
+.actions {gap:23px;flex-wrap:wrap}
+.button,.plain {gap:9px;font-size:15px;line-height:1.3;font-weight:500;justify-content:center}
+.button {padding:13px 20px;background:var(--ink);color:white;border-radius:9px;transition:background .18s}
+.button:hover {background:#46433f}
+.plain {padding:9px 0}
+.icon {width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
+.sculpture {width:108%;margin-left:-4%;position:relative;pointer-events:none}
+#ribbon {width:100%;display:block;overflow:visible}
+@keyframes flow {to {stroke-dashoffset:-1200}}
+.rush {animation:flow 9s linear infinite}
+.sectiontop {justify-content:space-between;gap:20px;flex-wrap:wrap;margin-bottom:22px}
+.panel {background:var(--card);border:1px solid #dcd8cf;border-radius:17px;overflow:hidden;box-shadow:0 3px 10px #38200a03,0 8px 32px #38200a04}
+.group {border:1px solid #dbd7ce;background:#f0eee8;border-radius:10px;gap:2px;padding:3px;flex-wrap:wrap}
+.group button {color:var(--soft);font-size:14px;line-height:1.25;padding:8px 15px;border-radius:7px}
+.group button[aria-pressed=true] {background:var(--card);color:var(--ink);box-shadow:0 1px 3px #34280e20,0 0 0 1px #34280e08}
+.group button:hover {color:var(--terra)}
+.demohead {justify-content:space-between;gap:20px;padding:17px 25px;border-bottom:1px solid var(--line)}
+.demohead .inline {gap:14px}
+.mini {font:500 12px/1.5 var(--mono);letter-spacing:.09em;text-transform:uppercase;color:var(--soft)}
+.task {font-size:16px;font-weight:500}
+.sampleTag {flex-shrink:0;font:13px var(--mono);color:var(--soft)}
+.lanes {display:grid;grid-template-columns:1fr 1fr}
+.lane {min-width:0;padding:23px 26px 24px;display:flex;flex-direction:column;gap:16px}
+.lane.fast {background:linear-gradient(110deg,#fef6ef,#fffaf5);border-left:1px solid var(--line)}
+.laneheading {justify-content:space-between;gap:10px;flex-wrap:wrap}
+.lanename {font-weight:550;font-size:17px;display:flex;gap:10px;align-items:center}
+.fast .lanename {color:var(--terra)}
+.timing {display:flex;gap:10px;align-items:center;font:14px/1.5 var(--mono);color:var(--soft)}
+.ratio {color:#9c3a1c;background:#f8e0d3;border-radius:6px;padding:3px 8px;font:600 13px/1.4 var(--mono)}
+.track {height:5px;background:#ebe8e1;border-radius:20px;overflow:hidden}
+.track span {display:block;height:100%;width:100%;transform-origin:left;transform:scaleX(0);background:#736f65;border-radius:20px}
+.fast .track span {background:var(--accent)}
+.output {font:18px/1.48 var(--serif);min-height:136px;white-space:pre-wrap;overflow-wrap:anywhere;position:relative}
+.output.code {font:14px/1.48 var(--mono);min-height:235px;tab-size:2}
+.output.writing {min-height:222px}
+.output:not(.done)::after {content:"";display:inline-block;background:#878176;width:2px;height:1em;margin-left:2px;vertical-align:-.12em}
+.fast .output:not(.done)::after {background:var(--accent)}
+.output span {color:var(--ink)}
+.output .fresh {background:#eeebe4}
+.fast .output .fresh {background:#f8d3be}
+.lanefoot {font:13px/1.4 var(--mono);color:var(--soft);display:flex;justify-content:space-between;gap:12px;margin-top:auto}
+.fast .state {color:var(--terra)}
+.controlbar {gap:18px;padding:15px 24px;border-top:1px solid var(--line);background:var(--card)}
+.control {display:grid;place-items:center;width:34px;height:34px;flex-shrink:0;border-radius:50%}
+.control:hover {background:#edeae3}
+.control.primary {color:#fff;background:var(--ink)}
+.control.primary:hover {background:var(--terra)}
+.control.primary .icon {width:15px;height:15px;fill:currentColor;stroke-width:1}
+input[type=range] {width:100%;min-width:36px;accent-color:var(--terra);height:4px;margin:0}
+.clock {font:13px var(--mono);white-space:nowrap;color:var(--soft)}
+.rate {font:14px var(--mono);min-width:43px;border:1px solid var(--line);padding:5px 8px;border-radius:6px}
+.note {font-size:14px;color:var(--soft);line-height:1.6;margin-top:14px}
+.under {text-decoration:underline;text-underline-offset:3px;text-decoration-color:#b7b1a8}
+.miniLink {color:var(--terra);font-size:14px;font-weight:500}
+.section {margin-top:77px;padding-top:43px;border-top:1px solid var(--line)}
+.intro {font-size:18px;color:var(--soft);max-width:745px;text-wrap:pretty;margin-top:13px;margin-bottom:26px}
+.methodtabs {margin:0 0 18px;width:fit-content}
+.explainer {display:grid;grid-template-columns:32% 68%;min-height:345px}
+.copy {border-right:1px solid var(--line);padding:32px;display:flex;flex-direction:column;justify-content:center}
+.copy p {margin-top:15px;color:var(--soft)}
+.steps {display:flex;gap:6px;margin-top:24px;align-items:center}
+.steps button {width:34px;height:34px;border:1px solid var(--line);border-radius:50%;font:14px var(--mono)}
+.steps button[aria-pressed=true] {color:white;border-color:var(--terra);background:var(--terra)}
+.steps .playmethod {border:none;background:none;color:var(--terra);font:500 15px var(--sans);width:auto;padding:0 6px}
+.drawing {min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:20px 21px;background:#fcfbf8}
+.drawing svg {width:100%;height:auto;display:block;overflow:visible}
+.legend {gap:18px;justify-content:center;font-size:13px;color:var(--soft);flex-wrap:wrap;margin-top:12px}
+.legend span {display:flex;align-items:center;gap:6px}
+.legend i {display:inline-block;width:10px;height:10px;border-radius:3px}
+.drawing text {font-family:var(--sans)}
+.drawing .monotext {font-family:var(--mono)}
+@keyframes enter {from {opacity:0;transform:translateY(4px)}}
+.arrive {animation:enter .38s ease-out both}
+.resultshead {margin-bottom:13px}
+.metric {margin:23px 0 16px;display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.chart {padding:22px 30px 24px}
+.chartrow {display:grid;grid-template-columns:135px 1fr;gap:18px;align-items:center;padding:11px 0;border-bottom:1px solid #e9e6df;font-size:15px}
+.chartrow:last-child {border-bottom:none}
+.chartrow:first-child {font-weight:600;padding-bottom:18px}
+.bars {display:grid;gap:6px;padding-right:63px}
+.bar {height:13px;border-radius:0 3px 3px 0;background:var(--accent);position:relative}
+.bar.base {background:#a39e93}
+.bar span {position:absolute;top:50%;left:100%;transform:translate(9px,-50%);font:13px/1 var(--mono)}
+.paper {display:grid;grid-template-columns:1fr 1.1fr;gap:6%;padding-bottom:60px}
+.paper h2 {font-size:36px}
+.paper p {margin:16px 0 22px;color:var(--soft)}
+.citation {border-radius:13px;background:#eeeae2;padding:19px 21px;min-width:0}
+.citation pre {color:#47423a;font:13px/1.65 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;margin-top:9px}
+.citation .inline {justify-content:space-between}
+.footer {justify-content:space-between;gap:15px;border-top:1px solid var(--line);padding:22px 0 36px;color:var(--soft);font-size:14px}
+@media(max-width:950px){
+  .wrap{width:91%}.hero{padding:49px 0 48px}.hero h1{font-size:5.55vw}
+  .hero p{font-size:17px}.nav{gap:21px}
+  .lane{padding:20px}.explainer{grid-template-columns:1fr}.copy{border:0;border-bottom:1px solid var(--line);padding:23px 26px}
+  .copy p{max-width:620px;margin-top:9px}.steps{margin-top:16px}.drawing{padding:16px 20px 23px}
+  .output{min-height:177px}.output.writing{min-height:310px}.output.code{min-height:290px}
+}
+@media(max-width:700px) {
+  .wrap{width:90%}.top{height:65px}.brand{font-size:24px;gap:6px}.brand svg{width:35px}
+  .nav{gap:16px;font-size:14px}.nav .paperlink,.nav a:nth-child(4){display:none}
+  .hero{display:flex;flex-direction:column;align-items:flex-start;padding:35px 0 27px}
+  .hero h1{font-size:clamp(32px,9.45vw,60px);line-height:1.06}
+  .hero p{font-size:16px;line-height:1.5;margin:16px 0 19px}
+  .actions{gap:14px}.button,.plain{font-size:14px}.button{padding:12px 16px}
+  .sculpture{width:min(85%,355px);margin:10px auto -2px}
+  .sectiontop{gap:15px;margin-bottom:16px}.group button{padding:7px 12px;font-size:14px}
+  .demohead{align-items:flex-start;gap:7px;padding:14px 16px;flex-direction:column}
+  .demohead .inline{flex-direction:column;align-items:flex-start;gap:3px}.sampleTag{display:none}
+  .lanes{grid-template-columns:1fr}.lane{padding:16px;gap:12px}.lane.fast{border-left:none;border-top:1px solid var(--line)}
+  .lanename{font-size:16px}.timing,.lanefoot{font-size:12px}.output{font-size:16px;min-height:165px;line-height:1.42}
+  .output.writing{min-height:248px}.output.code{font-size:12px;min-height:233px}
+  .controlbar{gap:9px;padding:12px}.clock{font-size:11px}.rate{min-width:33px;padding:5px;font-size:12px}
+  .section{margin-top:49px;padding-top:30px}.intro{font-size:16px}.copy{padding:20px}
+  .drawing{padding:13px 8px 19px}.legend{font-size:12px;gap:10px}
+  .methodtabs button{padding:8px 9px;font-size:13px}
+  .drawing text{font-size:17px}
+  .chart{padding:12px}.chartrow{grid-template-columns:90px 1fr;gap:5px;font-size:13px}
+  .bars{padding-right:47px}.bar span{font-size:11px;transform:translate(5px,-50%)}
+  .paper{grid-template-columns:1fr;gap:30px;padding-bottom:38px}.paper h2{font-size:30px}
+}
+@media(max-width:385px){.nav{gap:11px;font-size:13px}.group button{padding:7px 9px}.actions{gap:11px}.button{padding:12px}.output{min-height:190px}.output.writing{min-height:285px}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.rush,.arrive{animation:none}}
+</style>
+</head>
+<body id="top">
+<svg aria-hidden="true" style="position:absolute;width:0;height:0;overflow:hidden" xmlns="http://www.w3.org/2000/svg">
+ <defs>
+  <symbol id="file" viewBox="0 0 24 24"><path d="M14 2H5a1 1 0 0 0-1 1v18a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1V8z M14 2v6h6M8 12h8M8 16h6"/></symbol>
+  <symbol id="play" viewBox="0 0 24 24"><path d="M6 3 21 12 6 21Z"/></symbol>
+  <symbol id="pause" viewBox="0 0 24 24"><path d="M5 4h4v16H5zM15 4h4v16h-4z"/></symbol>
+  <symbol id="reset" viewBox="0 0 24 24"><path d="M3 4v6h6M3.5 10a9 9 0 1 1 1 8"/></symbol>
+  <symbol id="copy" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M4 16a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2"/></symbol>
+ </defs>
+</svg>
+<header class="wrap top">
+ <a class="brand" href="#top" aria-label="LoopFill home">
+  <svg viewBox="0 0 52 32" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true">
+    <path d="M25 15C17 2 12 2 7 8C-1 18 4 29 13 28C23 27 28 4 39 4C48 4 51 15 45 23C40 30 34 27 27 17"/>
+    <path d="M22 11C13 4 5 13 8 20C13 31 21 20 26 12C37 -5 53 8 46 21M29 20C40 32 48 14 41 10C35 6 31 18 23 25C18 30 12 30 8 26" stroke-width="1.7"/>
+  </svg>LoopFill
+ </a>
+ <nav class="nav" aria-label="Sections">
+  <a href="#demo">Demo</a><a href="#method">Method</a><a href="#results">Results</a><a href="#cite">Cite</a>
+  <a class="paperlink" href="https://arxiv.org/abs/2611.19649" target="_blank" rel="noopener">arXiv</a>
+ </nav>
+</header>
+<main class="wrap">
+ <section class="hero">
+  <div class="heroText">
+   <h1><span><strong>5.85×</strong> faster decoding.</span><span><em>No extra training.</em></span></h1>
+   <p>LoopFill lets looped Transformers work on several tokens at once. On Ouro-2.6B, it delivers a 5.85× average speedup over greedy decoding across seven benchmarks.</p>
+   <div class="actions">
+    <a class="button" href="https://arxiv.org/pdf/2611.19649" target="_blank" rel="noopener"><svg class="icon"><use href="#file"/></svg>Read the paper</a>
+    <a class="plain" id="watch" href="#demo"><svg class="icon" style="width:16px;fill:currentColor"><use href="#play"/></svg>Watch the demo</a>
+   </div>
+  </div>
+  <div class="sculpture" aria-hidden="true"><svg id="ribbon" viewBox="0 0 540 342"></svg></div>
+ </section>
+ <section id="demo" aria-labelledby="demoTitle">
+  <div class="sectiontop">
+   <h2 id="demoTitle">See it decode</h2>
+   <div class="group" id="samples" role="group" aria-label="Example">
+    <button aria-pressed="true">Math</button><button aria-pressed="false">Python</button><button aria-pressed="false">Writing</button>
+   </div>
+  </div>
+  <div class="panel">
+   <div class="demohead">
+    <div class="inline"><span class="mini" id="dataset">GSM8K</span><span class="task" id="task"></span></div>
+    <div class="sampleTag">Ouro-2.6B</div>
+   </div>
+   <div class="lanes">
+    <div class="lane" id="vanilla">
+     <div class="laneheading"><div class="lanename">Autoregressive</div><div class="timing"></div></div>
+     <div class="track"><span></span></div><div class="output"></div>
+     <div class="lanefoot"><span class="state"></span><span class="count"></span></div>
+    </div>
+    <div class="lane fast" id="fast">
+     <div class="laneheading"><div class="lanename">LoopFill <span class="ratio" id="ratio"></span></div><div class="timing"></div></div>
+     <div class="track"><span></span></div><div class="output"></div>
+     <div class="lanefoot"><span class="state"></span><span class="count"></span></div>
+    </div>
+   </div>
+   <div class="controlbar">
+    <button class="control primary" id="toggle" aria-label="Play comparison"><svg class="icon"><use href="#play"/></svg></button>
+    <button class="control" id="replay" aria-label="Replay from the start" title="Replay"><svg class="icon"><use href="#reset"/></svg></button>
+    <input type="range" min="0" max="1000" value="0" id="scrub" aria-label="Playback position">
+    <span class="clock" id="clock"></span>
+    <button class="rate" id="rate" title="Change playback speed" aria-label="Playback speed, 1 times">1×</button>
+   </div>
+  </div>
+  <p class="note" id="replayNote"></p>
+ </section>
+ <section class="section" id="method">
+  <h2>How LoopFill works</h2>
+  <p class="intro">A looped model runs the same block several times for each token. LoopFill starts work on likely continuations early, then lets the full model decide what to keep.</p>
+  <div class="group methodtabs" role="group" aria-label="Method view" id="views"><button aria-pressed="true">Architecture</button><button aria-pressed="false">Suffix tree</button><button aria-pressed="false">Draft tree</button></div>
+  <div class="panel explainer">
+   <div class="copy"><h3 id="stageTitle"></h3><p id="explain"></p><div class="steps" id="steps"></div></div>
+   <div class="drawing">
+    <svg id="mechanism" viewBox="0 0 670 258" role="img" aria-label="LoopFill architecture"></svg>
+    <div class="legend" id="key"></div>
+   </div>
+  </div>
+  <p class="note">In the paper’s three-loop example, five output tokens take 15 sequential loop steps with autoregressive decoding and 5 with LoopFill. See <a class="under" href="https://arxiv.org/html/2611.19649v1#S2.F2" target="_blank" rel="noopener">Figure 2</a> and <a class="under" href="https://arxiv.org/html/2611.19649v1#S3.F3" target="_blank" rel="noopener">Figure 3</a>.</p>
+ </section>
+ <section class="section" id="results">
+  <div class="sectiontop resultshead">
+   <h2>Speed across seven benchmarks</h2>
+   <div class="group" id="models" role="group" aria-label="Model"><button aria-pressed="true">Ouro-2.6B</button><button aria-pressed="false">Huginn-3.5B</button></div>
+  </div>
+  <p class="intro" id="summary"></p>
+  <div class="metric"><div class="legend" style="margin:0"><span><i style="background:var(--accent)"></i>LoopFill</span><span><i style="background:#a39e93"></i>LoopAhead</span></div>
+   <div class="group" id="temps" role="group" aria-label="Decoding temperature"><button aria-pressed="true">Greedy</button><button aria-pressed="false">Sampling · T = 1</button></div></div>
+  <div class="panel chart" id="plot"></div>
+  <p class="note">Decode-only speedup relative to autoregressive decoding at the same temperature. One request at a time, up to 512 new tokens, BF16, one NVIDIA L20X. The mean weights all seven benchmarks equally. <a class="under" href="https://arxiv.org/html/2611.19649v1#S5.T2" target="_blank" rel="noopener">Table 2</a></p>
+ </section>
+ <section class="section paper" id="cite">
+  <div><h2>LoopFill: Pipelined Multi-Token Speculative Decoding for Looped Transformers</h2>
+   <p>Siqi Zhu, Suozhi Huang, Yi Zhao, Jiaxuan You<br>arXiv:2611.19649, 2026</p>
+   <div class="actions"><a class="button" href="https://arxiv.org/pdf/2611.19649" target="_blank" rel="noopener"><svg class="icon"><use href="#file"/></svg>Read the paper</a><a class="plain" href="https://arxiv.org/abs/2611.19649" target="_blank" rel="noopener">arXiv abstract</a></div>
+  </div>
+  <div class="citation"><div class="inline"><span class="mini">BibTeX</span><button class="plain" id="copyBib"><svg class="icon"><use href="#copy"/></svg><span aria-live="polite">Copy</span></button></div>
+   <pre id="bib">@article{zhu2026loopfill,
+  title = {{LoopFill}: Pipelined Multi-Token
+    Speculative Decoding for Looped Transformers},
+  author = {Zhu, Siqi and Huang, Suozhi and
+    Zhao, Yi and You, Jiaxuan},
+  journal = {arXiv preprint arXiv:2611.19649},
+  year = {2026}
+}</pre>
+  </div>
+ </section>
+</main>
+<footer class="wrap footer"><span>LoopFill · 2026</span><a class="under" href="#top">Back to top</a></footer>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+function setGroup(name, select) {
+  const buttons = Array.from($(name).querySelectorAll('button'));
+  buttons.forEach((button, i) => button.addEventListener('click', () => {
+    buttons.forEach((item, j) => item.setAttribute('aria-pressed', String(i === j)));
+    select(i);
+  }));
+}
+
+const examples = [
+  {
+    "name": "GSM8K",
+    "source": "gsm8k/test/200",
+    "task": "How many liters of water does Baldur get each day?",
+    "ar": 13.228547267615795,
+    "lf": 2.2033833637833595,
+    "tokens": [
+      "B",
+      "ald",
+      "ur",
+      " gets",
+      " ",
+      "5",
+      " p",
+      "ails",
+      " of",
+      " water",
+      " every",
+      " morning",
+      " and",
+      " ",
+      "6",
+      " p",
+      "ails",
+      " of",
+      " water",
+      " every",
+      " afternoon",
+      ".",
+      " Each",
+      " p",
+      "ail",
+      " contains",
+      " ",
+      "5",
+      " liters",
+      " of",
+      " water",
+      ".",
+      " So",
+      " in",
+      " total",
+      ",",
+      " he",
+      " gets",
+      " ",
+      "5",
+      " +",
+      " ",
+      "6",
+      " =",
+      " ",
+      "1",
+      "1",
+      " p",
+      "ails",
+      " of",
+      " water",
+      " every",
+      " day",
+      ".",
+      " Since",
+      " each",
+      " p",
+      "ail",
+      " contains",
+      " ",
+      "5",
+      " liters",
+      " of",
+      " water",
+      ",",
+      " he",
+      " gets",
+      " ",
+      "1",
+      "1",
+      " x",
+      " ",
+      "5",
+      " =",
+      " ",
+      "5",
+      "5",
+      " liters",
+      " of",
+      " water",
+      " every",
+      " day",
+      ".",
+      "\n",
+      ""
+    ],
+    "accepted": [
+      1,
+      1,
+      2,
+      3,
+      5,
+      5,
+      4,
+      1,
+      1,
+      1,
+      3,
+      4,
+      1,
+      2,
+      1,
+      1,
+      1,
+      2,
+      1,
+      2,
+      1,
+      2,
+      1,
+      1,
+      2,
+      3,
+      1,
+      1,
+      1,
+      2,
+      4,
+      4,
+      3,
+      1,
+      1,
+      1,
+      1,
+      1,
+      2,
+      1,
+      2,
+      2,
+      1,
+      2,
+      1
+    ]
+  },
+  {
+    "name": "HumanEval+",
+    "source": "HumanEval/85",
+    "task": "Sum the even numbers at odd indices in a Python list.",
+    "ar": 13.202857121825218,
+    "lf": 2.1327623054385185,
+    "tokens": [
+      "def",
+      " add",
+      "(",
+      "lst",
+      "):",
+      "\n   ",
+      " \"\"\"",
+      "Given",
+      " a",
+      " non",
+      "-",
+      "empty",
+      " list",
+      " of",
+      " integers",
+      " lst",
+      ".",
+      " add",
+      " the",
+      " even",
+      " elements",
+      " that",
+      " are",
+      " at",
+      " odd",
+      " indices",
+      "..",
+      "\n\n   ",
+      " Examples",
+      ":",
+      "\n       ",
+      " add",
+      "([",
+      "4",
+      ",",
+      " ",
+      "2",
+      ",",
+      " ",
+      "6",
+      ",",
+      " ",
+      "7",
+      "])",
+      " ==",
+      ">",
+      " ",
+      "2",
+      " \n   ",
+      " \"\"\"",
+      "\n   ",
+      " return",
+      " sum",
+      "(",
+      "lst",
+      "[",
+      "i",
+      "]",
+      " for",
+      " i",
+      " in",
+      " range",
+      "(",
+      "1",
+      ",",
+      " len",
+      "(",
+      "lst",
+      "),",
+      " ",
+      "2",
+      ")",
+      " if",
+      " lst",
+      "[",
+      "i",
+      "]",
+      " %",
+      " ",
+      "2",
+      " ==",
+      " ",
+      "0",
+      ")",
+      "\n",
+      ""
+    ],
+    "accepted": [
+      1,
+      4,
+      5,
+      5,
+      3,
+      2,
+      4,
+      3,
+      1,
+      2,
+      4,
+      5,
+      5,
+      3,
+      2,
+      1,
+      1,
+      1,
+      1,
+      2,
+      2,
+      1,
+      1,
+      3,
+      1,
+      1,
+      1,
+      2,
+      1,
+      1,
+      2,
+      1,
+      1,
+      1,
+      2,
+      1,
+      2,
+      3,
+      1,
+      1,
+      1
+    ]
+  },
+  {
+    "name": "SpecBench",
+    "source": "specbench/89",
+    "task": "Suggest four headlines for an article about renewable bio-energy.",
+    "ar": 13.302352450788021,
+    "lf": 4.000717833638191,
+    "tokens": [
+      "1",
+      ".",
+      " \"",
+      "Rev",
+      "olution",
+      "izing",
+      " Renewable",
+      " Bio",
+      "-",
+      "Energy",
+      ":",
+      " A",
+      " New",
+      " Frontier",
+      " in",
+      " Sustainable",
+      " Power",
+      "\"",
+      "\n",
+      "2",
+      ".",
+      " \"",
+      "Un",
+      "locking",
+      " the",
+      " Potential",
+      " of",
+      " Bio",
+      "-",
+      "Energy",
+      ":",
+      " A",
+      " Sustainable",
+      " Solution",
+      " for",
+      " a",
+      " Green",
+      "er",
+      " Future",
+      "\"",
+      "\n",
+      "3",
+      ".",
+      " \"",
+      "The",
+      " Lat",
+      "est",
+      " Break",
+      "through",
+      " in",
+      " Bio",
+      "-",
+      "Energy",
+      ":",
+      " A",
+      " Game",
+      "-",
+      "Ch",
+      "anger",
+      " for",
+      " Renewable",
+      " Power",
+      "\"",
+      "\n",
+      "4",
+      ".",
+      " \"",
+      "Bio",
+      "-",
+      "Energy",
+      ":",
+      " The",
+      " Future",
+      " of",
+      " Sustainable",
+      " Power",
+      " -",
+      " A",
+      " New",
+      " Era",
+      " of",
+      " Renewable",
+      " Energy",
+      "\"",
+      "\n",
+      ""
+    ],
+    "accepted": [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      2,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      2,
+      3,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      2,
+      2,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      2,
+      3,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      2,
+      1,
+      1,
+      1,
+      1,
+      1,
+      2,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      2,
+      1,
+      1,
+      1,
+      1,
+      2
+    ]
+  }
+];
+
+
+// A twisted bundle of curves, projected onto the page.
+function drawRibbon() {
+  let markup = '<defs><linearGradient id="copper" x1="0%" y1="90%" x2="90%" y2="0%"><stop stop-color="#963822"/><stop offset=".46" stop-color="#d4582c"/><stop offset="1" stop-color="#eb8855"/></linearGradient></defs>';
+  const points = [];
+  for (let i = 0; i <= 62; i++) {
+    const u = i / 31 - 1;
+    const row = [];
+    for (let j = 0; j <= 360; j++) {
+      const t = j * Math.PI / 180;
+      const a = t + .17*u;
+      const x = (193 + u*48) * Math.cos(a) + 17*u*Math.sin(3*t+.6);
+      const y = (92 - 35*u) * Math.sin(2*a) - 34*u*Math.sin(a+.44) - 5*u*u*Math.cos(t);
+      row.push([270 + x*.975 + y*.213, 171 - x*.213 + y*.975]);
+    }
+    points.push(row);
+  }
+  const path = row => 'M' + row.map(([x,y]) => x.toFixed(1)+','+y.toFixed(1)).join('L');
+  markup += '<g fill="none" stroke="url(#copper)" stroke-width="1.06">';
+  points.forEach((row,i) => {
+    markup += '<path id="wire'+i+'" d="'+path(row)+'Z" opacity="'+(.72+.23*Math.cos(i/18))+'"/>';
+  });
+  markup += '</g>';
+  if (!reduced) {
+    markup += '<g stroke="#94341c" stroke-width="2.3" opacity=".85" stroke-linecap="round" fill="none">';
+    [2,9,16,28,37,46,56,61].forEach((index,i) => {
+      markup += '<use href="#wire'+index+'" class="rush" stroke-dasharray="13 1187" style="animation-delay:-'+(i*1.858)+'s"/>';
+    });
+    markup += '</g>';
+  }
+  $('ribbon').innerHTML = markup;
+}
+drawRibbon();
+
+// Recorded per-request durations and accepted groups. Intermediate times are interpolated.
+let sample, elapsed = 0, lastFrame = 0, running = false, rate = 1, frame;
+function prepareLane(name, time, groups) {
+  const root = $(name);
+  let at = 1;
+  const stops = [at, ...groups.map(size => at += size)];
+  const output = root.querySelector('.output');
+  output.className = 'output' + (sample.name==='HumanEval+'?' code':sample.name==='SpecBench'?' writing':'');
+  const stable = document.createElement('span');
+  const latest = document.createElement('span');
+  output.replaceChildren(stable,latest);
+  return {time, stops, output, stable, latest, last:-1, timer:root.querySelector('.timing'),
+    bar:root.querySelector('.track span'), count:root.querySelector('.count'), state:root.querySelector('.state')};
+}
+let lanes = [];
+function renderLane(lane) {
+  const pos = Math.min(1, elapsed/lane.time);
+  const step = Math.floor((lane.stops.length-1)*pos);
+  const done = pos>=1;
+  lane.timer.textContent = Math.min(elapsed,lane.time).toFixed(2)+' s';
+  if (step === lane.last) return;
+  lane.last = step;
+  const end = lane.stops[step];
+  const prefix = step===0?0:lane.stops[step-1];
+  lane.stable.textContent = sample.tokens.slice(0,prefix).join('');
+  lane.latest.textContent = sample.tokens.slice(prefix,end).join('');
+  lane.latest.className = done ? '' : 'fresh';
+  lane.output.classList.toggle('done',done);
+  lane.state.textContent = done ? 'Complete' : 'Decoding';
+  const visible = Math.min(end,sample.tokens.length-1);
+  lane.count.textContent = visible+' / '+(sample.tokens.length-1)+' tokens';
+  lane.bar.style.transform = 'scaleX('+visible/(sample.tokens.length-1)+')';
+}
+function drawRace() {
+  lanes.forEach(renderLane);
+  $('clock').textContent = elapsed.toFixed(1)+' / '+sample.ar.toFixed(1)+' s';
+  $('scrub').value = 1000*elapsed/sample.ar;
+  $('scrub').setAttribute('aria-valuetext',elapsed.toFixed(1)+' seconds');
+}
+function tick(now) {
+  if (!running) return;
+  elapsed = Math.min(sample.ar,elapsed + Math.max(0,now-lastFrame)*rate/1000);
+  lastFrame = now;
+  drawRace();
+  if (elapsed >= sample.ar) setPlaying(false);
+  else frame = requestAnimationFrame(tick);
+}
+function setPlaying(shouldRun) {
+  cancelAnimationFrame(frame);
+  running = shouldRun;
+  if (running) {
+    if (elapsed >= sample.ar) elapsed = 0;
+    lastFrame = performance.now();
+    frame = requestAnimationFrame(tick);
+  }
+  $('toggle').setAttribute('aria-label',running?'Pause comparison':'Play comparison');
+  $('toggle').querySelector('use').setAttribute('href',running?'#pause':'#play');
+}
+function restart() {
+  elapsed = 0;
+  drawRace();
+  setPlaying(true);
+}
+function chooseSample(i, autoplay=true) {
+  setPlaying(false);
+  sample = examples[i];
+  $('task').textContent = sample.task;
+  $('dataset').textContent = sample.name;
+  $('ratio').textContent = (sample.ar/sample.lf).toFixed(2)+'×';
+  $('replayNote').textContent = 'Recorded example · '+sample.source+' · Greedy decoding, one request. Both runs produced identical tokens. Replay uses measured decode times and accepted token groups, with timing between groups interpolated.';
+  lanes = [prepareLane('vanilla',sample.ar,Array(sample.tokens.length-1).fill(1)),
+           prepareLane('fast',sample.lf,sample.accepted)];
+  elapsed = autoplay?0:sample.lf;
+  drawRace();
+  if (autoplay) setPlaying(true);
+}
+setGroup('samples',chooseSample);
+$('toggle').onclick = () => setPlaying(!running);
+$('watch').onclick = restart;
+$('replay').onclick = restart;
+$('rate').onclick = () => {
+  rate = rate === 1 ? 2 : rate === 2 ? 0.5 : 1;
+  $('rate').textContent=rate+'×';
+  $('rate').setAttribute('aria-label','Playback speed, '+rate+' times');
+};
+let resume = false;
+$('scrub').onpointerdown = () => {resume=running; setPlaying(false)};
+$('scrub').oninput = () => {
+  elapsed=sample.ar*Number($('scrub').value)/1000;
+  lastFrame=performance.now();
+  drawRace();
+};
+$('scrub').onchange = () => {if(resume && elapsed<sample.ar) setPlaying(true);resume=false};
+$('scrub').onpointerup = () => {if(resume && elapsed<sample.ar) setPlaying(true);resume=false};
+document.addEventListener('visibilitychange',()=>{lastFrame=performance.now()});
+chooseSample(0,false);
+const startDemo = new IntersectionObserver(entries=>{
+  if (entries[0].intersectionRatio >= 0.48) {
+    if (!reduced && !running && elapsed===sample.lf) restart();
+    startDemo.disconnect();
+  }
+},{threshold:0.48});
+startDemo.observe($('demo'));
+
+
+// Diagram of the example in Figures 2–3.
+const palette = {
+  neutral:['#efece4','#a69f92','#37342d'], model:['#fbe5d8','#d66537','#9d3918'],
+  history:['#e3eff4','#5185a1','#265e79'], accept:['#e2efe5','#5b8d70','#275f40'],
+  inactive:['#f8f6f1','#d5cfc4','#8a837a']
+};
+function diagramText(x,y,text,size=16,color='#35342f',cls='') {
+  return '<text x="'+x+'" y="'+y+'" font-size="'+size+'" text-anchor="middle" dominant-baseline="middle" fill="'+color+'" class="'+cls+'">'+text+'</text>';
+}
+function box(x,y,w,label,type='neutral',h=42) {
+  const [bg,line,fg] = palette[type];
+  return '<rect x="'+(x-w/2)+'" y="'+(y-h/2)+'" width="'+w+'" height="'+h+'" rx="9" fill="'+bg+'" stroke="'+line+'" stroke-width="1.4"/>'+diagramText(x,y+1,label,16,fg);
+}
+function edge(x,y,a,b,type='neutral',dashed=false) {
+  const middle=(x+a)/2;
+  const color=palette[type][1];
+  return '<path d="M'+x+' '+y+' C'+middle+' '+y+' '+middle+' '+b+' '+(a-5)+' '+b+'" stroke="'+color+'" stroke-width="2" fill="none" '+(dashed?'stroke-dasharray="4 5"':'')+'/><path d="M'+(a-8)+' '+(b-4)+'l8 4 -8 4Z" fill="'+color+'"/>';
+}
+const concept=[
+  ['Reuse the same block','A token passes through the same Transformer block several times. An early pass can already suggest a next token. The last pass makes the final decision.'],
+  ['Draft from two sources','Early predictions suggest new tokens. A suffix index looks up matching endings in the prompt and prior text, and proposes what came next. Both feed one tree.'],
+  ['Verify and reuse','Promising branches advance together at different loop depths. The full-depth prediction decides what to emit. Work already done on the matching branch carries over.']
+];
+const lookup=[
+  ['Index previous text','The local index holds the prompt and this answer so far. A second index holds completed answers. Matching endings share branches. Here are two continuations of “like”.'],
+  ['Look up the ending','Compare the end of “I would like” with earlier text. A match for “would like” can suggest “a coffee” without another model pass.'],
+  ['Look again after “to”','The model’s first loop proposes “to”. Looking up this longer prefix now gives “join Lean Hub”. Those tokens can start together.']
+];
+function suffixIndex(step) {
+  const first=step===1, second=step===2;
+  const upper=second?'inactive':'history', lower=first?'inactive':'history';
+  const prefix=second?'I would like to':'I would like';
+  let tree=diagramText(333,25,'Current prefix: '+prefix,18,'#443b32');
+  tree+=box(92,135,145,'would like','neutral')+
+    edge(165,135,211,85,upper)+box(240,85,58,'a',upper)+
+    edge(269,85,324,85,upper)+box(365,85,82,'coffee',upper);
+  tree+=edge(165,135,211,183,lower)+box(240,183,58,'to',second?'model':lower)+
+    edge(269,183,324,183,lower)+box(365,183,82,'join',lower)+
+    edge(406,183,449,183,lower)+box(487,183,76,'Lean',lower)+
+    edge(525,183,568,183,lower)+box(606,183,76,'Hub',lower);
+  const foot=['Earlier continuations','Retrieved: a coffee','Retrieved: join Lean Hub'];
+  return tree+diagramText(333,240,foot[step],16,'#235773');
+}
+const story=[
+  ['Find a familiar ending','The current text ends in “I would like”. A suffix lookup finds an earlier continuation, “a coffee”, and proposes both tokens.'],
+  ['Extend an early guess','The first loop suggests “to”. A lookup for “like to” immediately adds “join Lean Hub”. The two sources can extend the same branch.'],
+  ['Prune and refine','The shallow prediction rules out “a”, removing “coffee” with it. At “Lean”, an early prediction adds “Club” as an alternative to “Hub”.'],
+  ['Keep the verified path','Full-depth checks confirm “to”, then “join Lean Club”. Several positions have already finished their loops, so three tokens can be committed in the same step.']
+];
+function architecture(step) {
+  const visible=step>0, verify=step===2;
+  const top=visible?'history':'inactive',early=visible?'model':'inactive';
+  const done=verify?'accept':'neutral';
+  return edge(119,149,170,149)+edge(323,149,377,149,early)+edge(507,149,552,149,done)+
+    edge(323,44,442,128,top)+
+    '<path d="M282 171 V198 Q282 209 270 209 H222 Q209 209 209 198 V175" fill="none" stroke="#ac5a3a" stroke-width="2"/><path d="M205 179l4 -8 4 8Z" fill="#ac5a3a"/>'+
+    box(64,149,110,'Input tokens')+box(246,149,154,'Shared block',step===0?'model':'neutral')+
+    box(246,44,154,'Suffix lookup',top)+box(442,149,130,'Draft tree',visible?'model':'inactive')+
+    box(607,149,110,'Verify',done)+diagramText(246,234,'Repeat × 3',15,'#994722')+
+    diagramText(247,88,'Earlier text',15,palette[top][2])+diagramText(416,188,'Early predictions',15,palette[early][2])+
+    '<path d="M324 158 C350 245 608 258 608 176" fill="none" stroke="'+palette[done][1]+'" stroke-width="1.7"/><path d="M604 179l4 -8 4 8Z" fill="'+palette[done][1]+'"/>'+
+    diagramText(486,246,'Full-depth check',15,palette[done][2]);
+}
+function draftTree(step) {
+  const confirmed=step===3;
+  const history=confirmed?'accept':'history',early=confirmed?'accept':'model';
+  let svg=box(69,132,134,'I would like');
+  svg+='<g opacity="'+(step >= 2 ? 0.25 : 1)+'">'+edge(136,132,183,53,'history')+
+    box(213,53,60,'a','history')+edge(243,53,309,53,'history')+
+    box(351,53,84,'coffee','history')+'</g>';
+  if (step>=2) svg+=diagramText(463,54,'pruned',15,'#837c71');
+  if (step>=1) {
+    svg+=edge(136,132,183,161,early)+box(213,161,60,'to',early)+edge(243,161,307,161,history)+
+      box(343,161,72,'join',history)+edge(379,161,422,161,history)+box(460,161,76,'Lean',history)+
+      '<g opacity="'+(confirmed ? 0.23 : 1)+'">'+edge(498,161,574,109,'history')+box(611,109,74,'Hub','history')+'</g>';
+  }
+  if (step>=2) svg+=edge(498,161,574,203,early)+box(611,203,74,'Club',early);
+  if (confirmed) svg+=diagramText(307,228,'Verified: I would like to join Lean Club',17,'#285f42');
+  return svg;
+}
+let mode=0,stage=0,methodTimer;
+function showMethod() {
+  const data=[concept,lookup,story][mode];
+  if(stage>=data.length-1) stopMethod();
+  $('stageTitle').textContent=data[stage][0];
+  $('explain').textContent=data[stage][1];
+  $('mechanism').setAttribute('aria-label',data[stage].join('. '));
+  const draw=[architecture,suffixIndex,draftTree][mode];
+  $('mechanism').innerHTML='<g class="arrive">'+draw(stage)+'</g>';
+  const legend=[['model','Shallow prediction'],['history','Suffix lookup']];
+  if (mode !== 1) legend.push(['accept','Verified']);
+  $('key').innerHTML=legend.map(([type,label])=>
+    '<span><i style="background:'+palette[type][1]+'"></i>'+label+'</span>').join('');
+  $('steps').replaceChildren();
+  data.forEach((entry,index)=>{
+    const button=document.createElement('button');
+    button.textContent=index+1;
+    button.setAttribute('aria-label',entry[0]);
+    button.setAttribute('aria-pressed',String(index===stage));
+    button.onclick=()=>{stopMethod();stage=index;showMethod();$('steps').children[index].focus({preventScroll:true})};
+    $('steps').append(button);
+  });
+  const action=document.createElement('button');
+  action.className='playmethod';
+  action.textContent=methodTimer?'Pause':stage===data.length-1?'Replay':'Play';
+  action.onclick=()=>{
+    if(methodTimer) stopMethod();
+    else {
+      stage=stage===data.length-1?0:stage+1;
+      if(stage<data.length-1) methodTimer=setInterval(()=>{stage++;showMethod()},3300);
+    }
+    showMethod();
+    $('steps').lastElementChild.focus({preventScroll:true});
+  };
+  $('steps').append(action);
+}
+function stopMethod() {clearInterval(methodTimer);methodTimer=null}
+setGroup('views',i=>{stopMethod();mode=i;stage=0;showMethod()});
+showMethod();
+
+// Table 2, arXiv:2611.19649v1. Entries are the reported mean and the seven tasks.
+const benchmarkNames=['Mean','GSM8K','MATH-500','BBH','HumanEval+','MBPP+','SpecBench','Spider'];
+const benchmarks=[
+  [
+    [[5.85,5.76,4.77,8.23,6.99,5.70,4.84,4.64],[4.19,4.92,4.14,4.42,4.58,4.76,3.62,2.88]],
+    [[3.50,3.65,3.47,4.45,3.54,3.60,2.52,3.27],[3.25,3.83,3.43,3.33,3.11,3.37,2.71,2.98]]
+  ],
+  [
+    [[5.13,4.35,5.30,6.01,5.85,4.92,4.08,5.40],[4.12,3.32,4.29,4.28,5.26,4.19,3.27,4.22]],
+    [[2.60,2.34,2.68,2.86,2.85,2.94,2.39,2.11],[2.37,2.13,2.43,2.83,2.70,2.50,1.79,2.18]]
+  ]
+];
+let model=0,temperature=0;
+function showResults() {
+  const [ours,other]=benchmarks[model][temperature];
+  const names=['Ouro-2.6B','Huginn-3.5B'];
+  const max=Math.ceil(Math.max(...ours,...other));
+  $('summary').textContent='On '+names[model]+', LoopFill averages '+ours[0].toFixed(2)+'× the autoregressive decoding speed '+(temperature?'at temperature 1':'with greedy decoding')+'. LoopAhead averages '+other[0].toFixed(2)+'× under the same conditions.';
+  $('plot').innerHTML=benchmarkNames.map((name,i)=>{
+    const lines=[ours[i],other[i]].map((value,j)=>'<div class="bar '+(j?'base':'')+'" style="width:'+(100*value/max)+'%"><span>'+value.toFixed(2)+'×</span></div>').join('');
+    return '<div class="chartrow" role="img" aria-label="'+name+': LoopFill '+ours[i]+' times, LoopAhead '+other[i]+' times"><span>'+name+'</span><div class="bars">'+lines+'</div></div>';
+  }).join('');
+}
+setGroup('models',i=>{model=i;showResults()});
+setGroup('temps',i=>{temperature=i;showResults()});
+showResults();
+$('copyBib').onclick=async()=>{
+  const text=$('bib').textContent;
+  const label=$('copyBib').querySelector('span');
+  try {await navigator.clipboard.writeText(text);label.textContent='Copied'}
+  catch {
+    const range=document.createRange();
+    range.selectNodeContents($('bib'));
+    window.getSelection().removeAllRanges();
+    window.getSelection().addRange(range);
+    label.textContent='Selected for copying';
+  }
+  setTimeout(()=>label.textContent='Copy',2600);
+};
+</script>
+</body>
+</html>
